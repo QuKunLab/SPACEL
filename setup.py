@@ -20,13 +20,17 @@ setup(
     python_requires=">=3.8",
     install_requires=[
         "pip",
-        "squidpy<1.3",
-        "scvi-tools<=0.20.3",
-        "scikit-learn",
+        "squidpy",
+        "scvi-tools",
+        "scikit-learn>=1.1",
         "scanpy",
         "numba",
-        "torch<=1.13",
+        "torch",
         "gpytorch",
-        "optax<=0.1.7",
+        # Python 3.8 only has releases from before these packages changed.
+        "squidpy<1.3; python_version < '3.9'",
+        "scvi-tools<=0.20.3; python_version < '3.9'",
+        "torch<=1.13; python_version < '3.9'",
+        "optax<=0.1.7; python_version < '3.9'",
     ],
 )
