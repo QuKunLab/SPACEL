@@ -212,6 +212,7 @@ class SplaneModel():
         self.optimizer_d.step()
         return d_loss
     
+    @torch.no_grad()
     def test_model(self,d_l,simi_l):
         self.model_g.eval()
         self.model_d.eval()

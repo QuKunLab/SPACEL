@@ -1,7 +1,6 @@
 import numba
 import numpy as np
-import multiprocessing as mp
-from functools import partial
+from concurrent.futures import ThreadPoolExecutor
 import random
 
 # Cite from https://github.com/numba/numba-examples
@@ -74,29 +73,28 @@ def downsample_per_cell(cell_counts,new_cell_counts):
     else:
         return cell_counts.astype(np.float32)
 
-def downsample_per_cell_python(param):
-    cell_counts,new_cell_counts = param[0],param[1]
-    n = new_cell_counts
-    if n < np.sum(cell_counts):
-        readsGet = np.sort(random.sample(range(np.intp(np.sum(cell_counts))), np.intp(n)))
-        cumCounts = np.concatenate((np.array([0]),np.cumsum(cell_counts)))
-        counts_new = numba_histogram(readsGet,cumCounts)[0]
-        counts_new = counts_new.astype(np.float32)
-        return counts_new
-    else:
-        return cell_counts.astype(np.float32)
-
 def downsample_matrix_by_cell(matrix,per_cell_counts,n_cpus=None,numba_end=True):
     if numba_end:
-        downsample_func = downsample_per_cell
-    else:
-        downsample_func = downsample_per_cell_python
-    if n_cpus is not None:
-        with mp.Pool(n_cpus) as p:
-            matrix_ds = p.map(downsample_func, zip(matrix,per_cell_counts))
-    else:
-        matrix_ds = [downsample_func(c,per_cell_counts[i]) for i,c in enumerate(matrix)]
-    return np.array(matrix_ds)
+        return np.array([downsample_per_cell(c,per_cell_counts[i]) for i,c in enumerate(matrix)])
+    # Drawing reads without replacement gives multivariate hypergeometric counts. Numpy draws them
+    # directly and outside the GIL, so threads are enough. Worker processes would each load PyTorch
+    # and its CUDA libraries on Windows. Every block has its own generator, seeded from the global
+    # one: a seed gives the same result with any number of threads.
+    matrix_ds = np.array(matrix,dtype=np.float32)
+    per_cell_counts = np.asarray(per_cell_counts)
+    starts = range(0,len(matrix_ds),1000)
+    seeds = np.random.randint(0,2**31-1,size=len(starts))
+
+    def downsample_block(start,seed):
+        rng = np.random.default_rng(seed)
+        for i in range(start,min(start+1000,len(matrix_ds))):
+            counts = matrix_ds[i].astype(np.int64)
+            if per_cell_counts[i] < counts.sum():
+                matrix_ds[i] = rng.multivariate_hypergeometric(counts,int(per_cell_counts[i]))
+
+    with ThreadPoolExecutor(n_cpus or 1) as pool:
+        list(pool.map(downsample_block,starts,seeds))
+    return matrix_ds
 
 # ps. slow speed.
 def downsample_matrix_total(matrix,fraction):
