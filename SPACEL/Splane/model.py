@@ -2,7 +2,6 @@ import numpy as np
 import pandas as pd
 import random
 import torch
-import squidpy as sq
 from .graph import get_graph_inputs,get_graph_kernel,split_train_test_idx
 from .utils import generate_celltype_ad_list,cal_celltype_weight
 from .base_model import SplaneModel
@@ -62,6 +61,7 @@ def init_model(
     
     for expr_ad in expr_ad_list:
         if 'spatial_connectivities' not in expr_ad.obsp.keys():
+            import squidpy as sq
             sq.gr.spatial_neighbors(expr_ad,coord_type='grid',n_neighs=n_neighbors)
     celltype_ad_list = generate_celltype_ad_list(expr_ad_list,min_prop=min_prop)
     celltype_weights,morans_mean = cal_celltype_weight(celltype_ad_list)

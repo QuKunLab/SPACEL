@@ -8,6 +8,7 @@ import anndata
 from . import metrics
 import matplotlib.pyplot as plt
 import os
+import inspect
 import tempfile
 from copy import deepcopy
 import logging
@@ -229,7 +230,12 @@ class SpointModel():
         if dispersion is None:
             dispersion = self.scvi_dispersion
         vae = scvi.model.SCVI(adata, n_layers=n_layers, n_latent=n_latent, gene_likelihood=gene_likelihood,dispersion=dispersion)
-        vae.train(max_epochs=max_epochs,early_stopping=early_stopping,batch_size=batch_size,use_gpu=self.use_gpu)
+        # scvi-tools replaced `use_gpu` by `accelerator` (removed in 1.1).
+        if 'accelerator' in inspect.signature(vae.train).parameters:
+            device_args = {'accelerator': 'gpu' if self.device == 'cuda' else 'cpu'}
+        else:
+            device_args = {'use_gpu': self.device == 'cuda'}
+        vae.train(max_epochs=max_epochs,early_stopping=early_stopping,batch_size=batch_size,**device_args)
         adata.obsm["X_scVI"] = vae.get_latent_representation()
 
         st_scvi_ad = anndata.AnnData(adata[adata.obs['batch'] != 'simulated'].obsm["X_scVI"])
