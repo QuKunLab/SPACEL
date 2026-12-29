@@ -8,6 +8,8 @@ import anndata
 from . import metrics
 import matplotlib.pyplot as plt
 import os
+import inspect
+import warnings
 import tempfile
 from copy import deepcopy
 import logging
@@ -28,15 +30,10 @@ from torch.nn.modules.module import Module
 from torch.utils.data.dataloader import default_collate
 
 def compute_kernel(x, y):
-    x_size = x.size(0)
-    y_size = y.size(0)
+    # exp(-mean((x_i - y_j)^2) / dim), without a tensor of size len(x) * len(y) * dim.
     dim = x.size(1)
-
-    tiled_x = x.unsqueeze(1).expand(x_size, y_size, dim)
-    tiled_y = y.unsqueeze(0).expand(x_size, y_size, dim)
-
-    kernel = torch.exp(-torch.square(tiled_x - tiled_y).mean(dim=2) / dim)
-    return kernel
+    distances = (x * x).sum(1, keepdim=True) + (y * y).sum(1) - 2 * x @ y.t()
+    return torch.exp(-distances.clamp_min(0) / (dim * dim))
 
 def compute_mmd(x, y):
     x_kernel = compute_kernel(x, x)
@@ -128,6 +125,8 @@ class SpointModel():
             self.device = 'cuda'
         else:
             self.device = 'cpu'
+            if use_gpu:
+                warnings.warn('use_gpu=True, but PyTorch finds no usable GPU. Spoint runs on the CPU.')
         self.use_gpu = use_gpu
         
         self.st_ad = st_ad
@@ -229,7 +228,12 @@ class SpointModel():
         if dispersion is None:
             dispersion = self.scvi_dispersion
         vae = scvi.model.SCVI(adata, n_layers=n_layers, n_latent=n_latent, gene_likelihood=gene_likelihood,dispersion=dispersion)
-        vae.train(max_epochs=max_epochs,early_stopping=early_stopping,batch_size=batch_size,use_gpu=self.use_gpu)
+        # scvi-tools replaced `use_gpu` by `accelerator` (removed in 1.1).
+        if 'accelerator' in inspect.signature(vae.train).parameters:
+            device_args = {'accelerator': 'gpu' if self.device == 'cuda' else 'cpu'}
+        else:
+            device_args = {'use_gpu': self.device == 'cuda'}
+        vae.train(max_epochs=max_epochs,early_stopping=early_stopping,batch_size=batch_size,**device_args)
         adata.obsm["X_scVI"] = vae.get_latent_representation()
 
         st_scvi_ad = anndata.AnnData(adata[adata.obs['batch'] != 'simulated'].obsm["X_scVI"])
@@ -306,6 +310,7 @@ class SpointModel():
         self.sm_optimizer.step()
         return loss, infer_loss
         
+    @torch.no_grad()
     def test_st(self, sm_data, st_data, rec_w=1, m_w=1):
         self.model.eval()
         sm_latent, sm_predictions, sm_rec_data = self.model(sm_data)
@@ -316,6 +321,7 @@ class SpointModel():
         loss = rec_w*sm_rec_loss + rec_w*st_rec_loss + m_w*mmd_loss
         return loss, sm_rec_loss, st_rec_loss, mmd_loss
         
+    @torch.no_grad()
     def test_sm(self, sm_data, sm_labels, infer_w=1):
         self.model.eval()
         sm_latent, sm_predictions, sm_rec_data = self.model(sm_data)
@@ -630,6 +636,7 @@ class SpointModel():
             print('History is empty, training model first')
             
 
+    @torch.no_grad()
     def deconv_spatial(self,st_data=None,min_prop=0.01,model_path=None,use_best_model=True,add_obs=True,add_uns=True):
         """Deconvolute spatial transcriptomic data.
         
@@ -650,9 +657,9 @@ class SpointModel():
             st_data = self.st_data
         st_data = torch.tensor(st_data).to(self.device)
         if model_path is not None:
-            self.model.load_state_dict(torch.load(model_path))
+            self.model.load_state_dict(torch.load(model_path, map_location=self.device))
         elif use_best_model:
-            self.model.load_state_dict(torch.load(self.best_path))
+            self.model.load_state_dict(torch.load(self.best_path, map_location=self.device))
         self.model.to(self.device)
         self.model.eval()
         latent, pre, _ = self.model(st_data)

@@ -1,11 +1,6 @@
 name: SPACEL
 channels:
   - conda-forge
-  - defaults
 dependencies:
-  - cudatoolkit=10.2.*
-  - python=3.8
+  - python=3.11
   - pip
-  - rpy2
-  - r-base
-  - r-fitdistrplus

@@ -39,18 +39,15 @@ Read the [documentation](https://spacel.readthedocs.io) for more information.
 - Fixed a bug regarding the similarity loss weight hyperparameter `simi_l`, which in the previous version did not affect the loss value.
 
 ## Requirements
-**Note**: The current version of SPACEL only supports Linux and MacOS, not Windows platform. 
+SPACEL runs on Linux, MacOS and Windows with Python 3.8 or later. R is not needed any more.
 
-To install `SPACEL`, you need to install [PyTorch](https://pytorch.org) with GPU support first. If you don't need GPU acceleration, you can just skip the installation for `cudnn` and `cudatoolkit`.
-* Create conda environment for `SPACEL`:
+To use a GPU, install [PyTorch](https://pytorch.org/get-started/locally/) with CUDA support before `SPACEL`. The CUDA version has to support your graphics card: GeForce RTX 50 series cards need CUDA 12.8 or later. For example
 ```
 conda env create -f environment.yml
+conda activate SPACEL
+pip install torch --index-url https://download.pytorch.org/whl/cu128
 ```
-or
-```
-conda create -n SPACEL -c conda-forge -c default cudatoolkit=10.2 python=3.8 rpy2 r-base r-fitdistrplus
-```
-You must choose correct `PyTorch`, `cudnn` and `cudatoolkit` version dependent on your graphic driver version. 
+On Windows, `pip install torch` without `--index-url` installs a build without GPU support.
 
 Note: If you want to run 3D expression GPR model in Scube, you need to install the [Open3D](http://www.open3d.org/docs/release/) python library first.
 
@@ -59,10 +56,11 @@ Note: If you want to run 3D expression GPR model in Scube, you need to install t
 ```
 pip install SPACEL
 ```
-* Test if [PyTorch](https://pytorch.org) for GPU available:
+* Test if [PyTorch](https://pytorch.org) can use the GPU:
 ```
 python
 >>> import torch
 >>> torch.cuda.is_available()
+>>> torch.ones(1).cuda()
 ```
-If these command line have not return `True`, please check your gpu driver version and `cudatoolkit` version. For more detail, look at [CUDA Toolkit Major Component Versions](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html#cuda-major-component-versions).
+If the first call returns `False`, check your graphics driver and that PyTorch was installed with CUDA support. If the second call reports `no kernel image is available`, this PyTorch build is too old for your card.

@@ -10,7 +10,7 @@ def spcc(x1,x2):
     return spearmanr(x1,x2)[0]
 
 def rmse(x1,x2):
-    return mean_squared_error(x1,x2,squared=False)
+    return np.sqrt(mean_squared_error(x1,x2))
 
 def mae(x1,x2):
     return np.mean(np.abs(x1-x2))

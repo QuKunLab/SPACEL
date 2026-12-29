@@ -13,9 +13,6 @@ import logging
 #                     datefmt='%m-%d %H:%M')
 # logging.getLogger().setLevel(print)
 
-from rpy2.robjects.packages import importr
-import rpy2.robjects as robjects
-
 def normalize_adata(ad,target_sum=None):
     ad_norm = sc.pp.normalize_total(ad,inplace=False,target_sum=1e4)
     ad_norm  = sc.pp.log1p(ad_norm['X'])
@@ -122,12 +119,18 @@ def generate_sm_adata(sc_ad,num_sample,celltype_key,n_threads,cell_counts,cluste
     sm_ad.obsm['label'] = pd.DataFrame(sm_labels,columns=np.array(sc_ad.obs[celltype_key].value_counts().index.values),index=sm_ad.obs_names)
     return sm_ad
 
+def fit_lognormal(lib_sizes):
+    """Maximum likelihood estimate of a log-normal distribution.
+
+    The estimate has a closed form, the mean and the standard deviation of the
+    logarithms. It is what fitdistrplus::fitdist(x, 'lnorm') returns in R.
+    """
+    lib_sizes = np.asarray(lib_sizes,dtype=np.float64).reshape(-1)
+    log_sizes = np.log(lib_sizes[lib_sizes > 0])
+    return log_sizes.mean(), log_sizes.std()
+
 def downsample_sm_spot_counts(sm_ad,st_ad,n_threads):
-    fitdistrplus = importr('fitdistrplus')
-    lib_sizes = robjects.FloatVector(np.array(st_ad.X.sum(1)).reshape(-1))
-    res = fitdistrplus.fitdist(lib_sizes,'lnorm')
-    loc = res[0][0]
-    scale = res[0][1]
+    loc, scale = fit_lognormal(st_ad.X.sum(1))
 
     sm_mtx_count = sm_ad.X.toarray()
     sample_cell_counts = np.random.lognormal(loc,scale,sm_ad.shape[0])

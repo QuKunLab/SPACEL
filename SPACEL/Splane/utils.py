@@ -48,7 +48,7 @@ def _morans_i_mtx(
     M, N = X.shape
     assert N == len(g_indptr) - 1
     W = g_data.sum()
-    out = np.zeros(M, dtype=np.float_)
+    out = np.zeros(M, dtype=np.float64)
     for k in range(M):
         x = X[k, :]
         out[k] = _morans_i_vec_W(g_data, g_indices, g_indptr, x, W)
@@ -60,7 +60,7 @@ def _morans_i_vec_W(
     g_indices: np.ndarray,
     g_indptr: np.ndarray,
     x: np.ndarray,
-    W: np.float_,
+    W: np.float64,
 ) -> float:
     z = x - x.mean()
     z2ss = (z * z).sum()
