@@ -21,7 +21,10 @@ def normalized_laplacian(adj, symmetric=True):
 def rescale_laplacian(laplacian):
     try:
         print('Calculating largest eigenvalue of normalized graph Laplacian...')
-        largest_eigval = eigsh(laplacian, 1, which='LM', return_eigenvectors=False)[0]
+        # The matrix is not symmetric, so the result depends slightly on the start vector. SciPy does not take it
+        # from np.random: 1.18 draws a new one each time, earlier versions change it from the second call on.
+        v0 = np.random.RandomState(0).uniform(-1, 1, laplacian.shape[0])
+        largest_eigval = eigsh(laplacian, 1, which='LM', v0=v0, return_eigenvectors=False)[0]
     except ArpackNoConvergence:
         print('Eigenvalue calculation did not converge! Using largest_eigval=2 instead.')
         largest_eigval = 2
